@@ -10,6 +10,8 @@ __pycache__/
 **/.env
 .env.*
 !.env.example
+/config/local/
+*.pem
 
 dist/
 build/

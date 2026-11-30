@@ -61,6 +61,7 @@ from langflow.api.v1.adlc_tnqd_demo import router as adlc_tnqd_demo_router
 from langflow.api.v1.adlc_live import router as adlc_live_router
 from langflow.api.v1.adlc_workflow_plugins import router as adlc_workflow_plugins_router
 from langflow.api.v1.voice_mode import router as voice_mode_router
+from langflow.api.v1.pokedev_requests import router as pokedev_requests_router
 from langflow.api.v2 import files_router as files_router_v2
 from langflow.api.v2 import mcp_router as mcp_router_v2
 from langflow.api.v2 import registration_router as registration_router_v2
@@ -113,6 +114,7 @@ router_v1.include_router(mcp_router)
 router_v1.include_router(voice_mode_router)
 router_v1.include_router(mcp_projects_router)
 router_v1.include_router(adlc_router)
+router_v1.include_router(pokedev_requests_router)
 router_v1.include_router(adlc_intake_router)
 router_v1.include_router(adlc_lark_intake_router)
 router_v1.include_router(adlc_contracts_router)
