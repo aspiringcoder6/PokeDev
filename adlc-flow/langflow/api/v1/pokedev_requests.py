@@ -11,6 +11,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, 
 from fastapi.responses import FileResponse
 
 from langflow.adlc.request_workflow import ChatEvent, RequestWorkflow, WorkflowError
+from langflow.adlc.request_workflow_html import DOCUMENT_SCRIPT_SOURCE
 
 router = APIRouter(prefix="/pokedev/requests", tags=["PokeDev request workflow"])
 
@@ -71,7 +72,10 @@ def read_document(doc_id: str):
         media_type="text/html",
         headers={
             "Cache-Control": "private, no-store",
-            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+            "Content-Security-Policy": (
+                f"default-src 'none'; style-src 'unsafe-inline'; script-src {DOCUMENT_SCRIPT_SOURCE}; "
+                "frame-ancestors 'none'"
+            ),
             "Referrer-Policy": "no-referrer",
             "X-Content-Type-Options": "nosniff",
         },

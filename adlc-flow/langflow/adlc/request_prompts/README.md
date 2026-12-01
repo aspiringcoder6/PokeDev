@@ -2,6 +2,8 @@
 
 The backend reads these Markdown files when it calls Kiro. Each request sends the selected stage, the shared rules, and the JSON input for that stage.
 
+The shared rules describe fenced `flow` blocks for process paths, decisions, and dependencies. The HTML renderer turns these blocks into interactive diagrams.
+
 | Step | Prompt |
 | --- | --- |
 | 1 | [Find sources](sources.md) |

@@ -58,4 +58,6 @@ Sau mỗi lần triển khai task, reviewer kiểm tra đúng SHA của PR trong
 
 Spec, kế hoạch tổng, kế hoạch từng task và đánh giá trước merge dùng cùng template HTML. Đầu vào tài liệu là text với heading Markdown, đoạn văn và danh sách. Backend escape toàn bộ nội dung động và lưu file HTML dưới thư mục `docs/` trong thư mục dữ liệu của luồng.
 
+Khi tài liệu cần minh họa quy trình, nhánh quyết định hoặc thứ tự phụ thuộc, agent có thể thêm khối Markdown `flow`. Mỗi dòng là một đường đi, các bước nối bằng `->`. Backend dựng sơ đồ bằng CSS và JavaScript đóng gói cùng file HTML. Chọn một bước sẽ làm nổi bật các nhánh có bước đó. Nhãn do agent trả về được escape và chính sách bảo mật chỉ cho chạy script do backend tạo.
+
 Gate và sự kiện được lưu trong SQLite. Tác vụ chạy nền trong tiến trình API. Nếu tiến trình chết giữa lúc agent đang thao tác Git, workflow không tự chạy lại. Kiểm tra PR và revision thực tế trước khi xử lý lượt bị gián đoạn.
