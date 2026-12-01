@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 import re
 import secrets
 import sqlite3
@@ -15,6 +16,7 @@ from langflow.adlc.request_workflow_html import render_document
 from langflow.adlc.request_workflow_prompts import workflow_prompt
 
 SHA = re.compile(r"[0-9a-f]{40}")
+MAX_TASK_REVIEW_ROUNDS = 3
 
 
 class RequestInput(BaseModel):
@@ -84,6 +86,12 @@ class Review(AgentReply):
     reason: str
 
 
+class TaskReview(AgentReply):
+    passed: bool
+    head_sha: str = Field(pattern=r"^[0-9a-f]{40}$")
+    feedback: str = Field(min_length=1)
+
+
 class Merge(AgentReply):
     merged: bool
     commit_sha: str
@@ -94,14 +102,12 @@ class WorkflowError(Exception):
 
 
 async def kiro_turn(prompt: str, cwd: Path) -> str:
-    import os
-
     from langflow.adlc.kiro import run_prompt
 
     agent = os.getenv("POKEDEV_REQUEST_KIRO_AGENT", "").strip()
     if not agent:
         raise WorkflowError("KIRO_AGENT_NOT_CONFIGURED")
-    response = await run_prompt(prompt, cwd=cwd, agent=agent)
+    response = await run_prompt(prompt, cwd=cwd, agent=agent, session_id=None)
     if response.stop_reason != "end_turn":
         raise WorkflowError("AGENT_TURN_INCOMPLETE")
     return response.text
@@ -207,7 +213,8 @@ class RequestWorkflow:
         return ref
 
     async def ask(self, state, stage, model, **context):
-        workspace = self.root / "workspaces" / state["id"]
+        is_task_review = stage == "task_review"
+        workspace = self.root / ("review-workspaces" if is_task_review else "workspaces") / state["id"]
         workspace.mkdir(parents=True, exist_ok=True)
         data = {"request": state["request"], **context}
         prompt = workflow_prompt(stage, json.dumps(data, ensure_ascii=False))
@@ -215,6 +222,43 @@ class RequestWorkflow:
         if reply.startswith("```json\n") and reply.endswith("```"):
             reply = reply[8:-3].strip()
         return model.model_validate_json(reply)
+
+    async def implement_task(self, chat, state, task, plan, label):
+        previous_candidate = state.get("candidate")
+        feedback = None
+        for attempt in range(1, MAX_TASK_REVIEW_ROUNDS + 1):
+            state["stage"] = "implement"
+            self.report(chat, state, f"Đang triển khai task {label}, lượt {attempt}.")
+            candidate = state.get("candidate")
+            result = await self.ask(
+                state, "implement", Implementation, spec=state["spec"], task=task, task_plan=plan,
+                candidate=candidate, review_feedback=feedback,
+            )
+            if candidate and result.pull_request != candidate["pull_request"]:
+                raise WorkflowError("TASK_RESULT_REJECTED")
+            state["candidate"] = {"pull_request": result.pull_request, "head_sha": result.head_sha}
+            state["stage"] = "task_review"
+            self.report(chat, state, f"Đang review task {label}, lượt {attempt}.", candidate=state["candidate"])
+            review = await self.ask(
+                state, "task_review", TaskReview, spec=state["spec"], task=task, task_plan=plan,
+                candidate=state["candidate"], previous_candidate=previous_candidate,
+            )
+            if review.head_sha != result.head_sha:
+                raise WorkflowError("TASK_REVIEW_REVISION_MISMATCH")
+            passed = review.passed and result.passed and bool(result.checks)
+            feedback = review.feedback
+            if not result.passed or not result.checks:
+                feedback += "\nComplete the missing or failing implementation checks and report their results."
+            report = {"attempt": attempt, "head_sha": review.head_sha, "passed": passed, "feedback": feedback}
+            if passed:
+                state["task_results"].append(result.model_dump())
+                self.report(chat, state, f"Đã hoàn thành task {label}.", candidate=state["candidate"], task_review=report)
+                return True
+            if attempt < MAX_TASK_REVIEW_ROUNDS:
+                self.report(chat, state, f"Task {label} cần sửa theo nhận xét review.", task_review=report)
+        state["status"] = "blocked"
+        self.report(chat, state, f"Task {label} chưa đạt sau {MAX_TASK_REVIEW_ROUNDS} lượt review.", task_review=report)
+        return False
 
     async def advance(self, chat):
         with closing(self.connect()) as db, db:
@@ -270,19 +314,9 @@ class RequestWorkflow:
                     f"## {task}\n\n{detail.plan}\n\n## Đánh giá duyệt\n\n{detail.reason}",
                 )
                 self.report(chat, state, f"Đã lập kế hoạch task {number}/{len(plan.tasks)}.", document=doc)
-            state["stage"] = "implement"
             for number, (task, detail) in enumerate(zip(plan.tasks, state["task_plans"], strict=True), 1):
-                self.report(chat, state, f"Đang triển khai task {number}/{len(plan.tasks)}.")
-                result = await self.ask(
-                    state, "implement", Implementation, spec=state["spec"], task=task, task_plan=detail["plan"],
-                    candidate=state.get("candidate"),
-                )
-                candidate = state.get("candidate")
-                if not result.passed or not result.checks or (candidate and result.pull_request != candidate["pull_request"]):
-                    raise WorkflowError("TASK_RESULT_REJECTED")
-                state["candidate"] = {"pull_request": result.pull_request, "head_sha": result.head_sha}
-                state["task_results"].append(result.model_dump())
-                self.report(chat, state, f"Đã hoàn thành task {number}/{len(plan.tasks)}.", candidate=state["candidate"])
+                if not await self.implement_task(chat, state, task, detail["plan"], f"{number}/{len(plan.tasks)}"):
+                    return
             state["stage"] = "review"
             self.report(chat, state, "Đang đánh giá PR trước khi merge.")
             review = await self.ask(

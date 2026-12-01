@@ -6,6 +6,8 @@ Backend PokeDev nhận hồ sơ và điều phối toàn bộ tiến trình. M�
 
 ## Chạy local và deploy
 
+Bước 6.5 dùng cùng profile `POKEDEV_REQUEST_KIRO_AGENT` trong một phiên ACP mới và workspace review riêng. Backend chỉ gửi hồ sơ, spec, task, kế hoạch task và revision cần review. Để phiên review không nhận ký ức lưu ngoài phiên, chạy Kiro của dịch vụ với Memory ở chế độ `off` trong `/memories → config`. [Cài đặt Memory của Kiro CLI](https://kiro.dev/changelog/cli/2-29/)
+
 - **Local** dùng phiên đăng nhập từ `kiro-cli login` của tài khoản Windows chạy backend. Để `KIRO_HOME` mặc định. Có thể lưu cấu hình local và PEM trong `config/local/`, thư mục đã được Git ignore. Từ thư mục gốc của PokeDev, chạy:
 
   ```powershell
@@ -51,6 +53,8 @@ Connector lấy ID chat, sự kiện và người gửi từ tin nhắn Lark đ�
 Connector đọc outbox, gửi `message`, câu hỏi hoặc thông tin PR của gate, và ghép `document.path` với địa chỉ backend mà người dùng Lark truy cập được. Lưu `seq` sau khi gửi thành công và dùng nó ở lần đọc tiếp theo.
 
 ## HTML và vận hành
+
+Sau mỗi lần triển khai task, reviewer kiểm tra đúng SHA của PR trong workspace riêng. Nếu chưa đạt, backend chuyển nhận xét về agent triển khai để sửa trên cùng PR, tối đa ba vòng triển khai và review cho mỗi task. Nếu lượt thứ ba vẫn chưa đạt, backend lưu trạng thái `blocked` và ghi kết quả vào outbox. Chỉ khi mọi task đạt, luồng mới chuyển sang đánh giá merge ở bước 7.
 
 Spec, kế hoạch tổng, kế hoạch từng task và đánh giá trước merge dùng cùng template HTML. Đầu vào tài liệu là text với heading Markdown, đoạn văn và danh sách. Backend escape toàn bộ nội dung động và lưu file HTML dưới thư mục `docs/` trong thư mục dữ liệu của luồng.
 
