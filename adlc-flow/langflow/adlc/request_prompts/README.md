@@ -1,0 +1,14 @@
+# Request workflow prompts
+
+The backend reads these Markdown files when it calls Kiro. Each request sends the selected stage, the shared rules, and the JSON input for that stage.
+
+| Step | Prompt |
+| --- | --- |
+| 1 | [Find sources](sources.md) |
+| 2, 2.5 | [Write the spec and ask for clarification](spec.md) |
+| 3, 4 | [Plan the implementation and split tasks](plan.md) |
+| 5, 5.5 | [Plan the task and assess approval](task_plan.md) |
+| 6 | [Implement the task](implement.md) |
+| 6.5 | [Review the task](task_review.md) |
+| 7 | [Review the candidate PR](review.md) and [merge the candidate](merge.md) |
+| All | [Shared rules](shared.md) |

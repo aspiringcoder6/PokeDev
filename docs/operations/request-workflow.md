@@ -1,6 +1,6 @@
 # Luồng hồ sơ yêu cầu qua Lark
 
-Backend PokeDev nhận hồ sơ và điều phối toàn bộ tiến trình. Một `chat_id` có một hồ sơ. Kiro CLI chạy từng bước với prompt trong `request_workflow_prompts.py`. Agent dùng quyền Git do người vận hành cấp qua cấu hình Kiro, bao gồm khả năng kiểm tra và merge đúng revision của PR.
+Backend PokeDev nhận hồ sơ và điều phối toàn bộ tiến trình. Một `chat_id` có một hồ sơ. Kiro CLI chạy từng bước với [prompt Markdown](../../adlc-flow/langflow/adlc/request_prompts/README.md). Agent dùng quyền Git do người vận hành cấp qua cấu hình Kiro, bao gồm khả năng kiểm tra và merge đúng revision của PR.
 
 Đặt `POKEDEV_REQUEST_CONNECTOR_TOKEN` cho API nội bộ, `POKEDEV_REQUEST_KIRO_AGENT` thành tên agent đã cấu hình trong Kiro, và tùy chọn `POKEDEV_REQUEST_DATA_DIR` để chọn nơi lưu SQLite, workspace và tài liệu HTML. Nên đặt thư mục dữ liệu trên đĩa bền vững.
 

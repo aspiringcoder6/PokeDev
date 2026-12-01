@@ -1,8 +1,22 @@
 import json
+from pathlib import Path
 
 import pytest
 
 from langflow.adlc.request_workflow import ChatEvent, RequestWorkflow
+from langflow.adlc.request_workflow_prompts import workflow_prompt
+
+
+@pytest.mark.parametrize(
+    "stage", ["sources", "spec", "plan", "task_plan", "implement", "task_review", "review", "merge"],
+)
+def test_workflow_loads_stage_and_shared_markdown(stage):
+    folder = Path(workflow_prompt.__code__.co_filename).with_name("request_prompts")
+    instruction = (folder / f"{stage}.md").read_text(encoding="utf-8").strip()
+    shared = (folder / "shared.md").read_text(encoding="utf-8").strip()
+    context = '{"request": {"title": "Tài liệu"}}'
+
+    assert workflow_prompt(stage, context) == f"{instruction}\n\n{shared}\n\n{context}"
 
 
 @pytest.mark.asyncio
