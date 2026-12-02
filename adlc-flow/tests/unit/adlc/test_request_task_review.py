@@ -7,8 +7,28 @@ from langflow.adlc.request_workflow import ChatEvent, RequestWorkflow
 from langflow.adlc.request_workflow_prompts import workflow_prompt
 
 
+@pytest.mark.asyncio
+async def test_planning_stage_retries_missing_flow(tmp_path):
+    from langflow.adlc.request_workflow import Plan
+
+    prompts = []
+
+    async def turn(prompt, cwd):
+        prompts.append(prompt)
+        if len(prompts) == 1:
+            return json.dumps({"plan": "Text only"})
+        return json.dumps({"plan": "```flow\nImplement -> Verify\n```"})
+
+    workflow = RequestWorkflow(tmp_path, turn=turn)
+    plan = await workflow.ask({"id": "sample", "request": {}}, "plan", Plan)
+
+    assert plan.plan.startswith("```flow")
+    assert len(prompts) == 2
+    assert "renderable flow diagram" in prompts[1]
+
+
 @pytest.mark.parametrize(
-    "stage", ["sources", "spec", "plan", "task_plan", "implement", "task_review", "review", "merge"],
+    "stage", ["sources", "spec", "plan", "split_tasks", "task_plan", "implement", "task_review", "review", "merge"],
 )
 def test_workflow_loads_stage_and_shared_markdown(stage):
     folder = Path(workflow_prompt.__code__.co_filename).with_name("request_prompts")
@@ -25,6 +45,7 @@ async def test_task_review_retries_with_feedback_and_blocks_at_limit(tmp_path, a
     implementations = []
     reviews = []
     final_reviews = []
+    flow = "```flow\nUpdate README -> Verify docs\n```"
 
     async def implementer(prompt, cwd):
         assert cwd.parent.name == "workspaces"
@@ -35,9 +56,12 @@ async def test_task_review_retries_with_feedback_and_blocks_at_limit(tmp_path, a
         elif instruction.startswith("Write the specification"):
             reply = {"spec": "Document the export format.", "questions": []}
         elif instruction.startswith("Write a concrete"):
-            reply = {"plan": "Update documentation.", "tasks": ["Update README"]}
+            reply = {"plan": flow}
+        elif instruction.startswith("Split the implementation"):
+            assert context["plan"] == flow
+            reply = {"breakdown": flow, "tasks": ["Update README"]}
         elif instruction.startswith("Plan this one task"):
-            reply = {"plan": "Document CSV export in README.", "approval_required": False, "reason": "Docs only"}
+            reply = {"plan": flow, "approval_required": False, "reason": "Docs only"}
         elif instruction.startswith("Implement only"):
             implementations.append(context)
             reply = {
@@ -75,6 +99,17 @@ async def test_task_review_retries_with_feedback_and_blocks_at_limit(tmp_path, a
         request={"title": "Export", "requirement": "Document CSV export.", "repository": "owner/repo"},
     ))
     await workflow.advance("chat")
+
+    planning_documents = [
+        event["document"] for event in workflow.events("chat", 0)
+        if event.get("document", {}).get("title", "").startswith(("Kế hoạch", "Phân rã"))
+    ]
+    assert [doc["title"] for doc in planning_documents] == [
+        "Kế hoạch triển khai", "Phân rã task", "Kế hoạch task 1",
+    ]
+    for document in planning_documents:
+        path = tmp_path / "docs" / f"{document['path'].rsplit('/', 1)[-1]}.html"
+        assert '<figure class="flow">' in path.read_text(encoding="utf-8")
 
     assert len(implementations) == len(reviews) == (accepted_on or 3)
     assert implementations[0]["candidate"] is None

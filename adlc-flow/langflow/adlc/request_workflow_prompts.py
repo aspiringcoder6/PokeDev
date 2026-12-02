@@ -3,7 +3,7 @@
 from pathlib import Path
 
 _PROMPT_DIR = Path(__file__).with_name("request_prompts")
-_STAGES = frozenset({"sources", "spec", "plan", "task_plan", "implement", "task_review", "review", "merge"})
+_STAGES = frozenset({"sources", "spec", "plan", "split_tasks", "task_plan", "implement", "task_review", "review", "merge"})
 
 
 def workflow_prompt(stage: str, context: str) -> str:

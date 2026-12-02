@@ -19,6 +19,8 @@ Bước 6.5 dùng cùng profile `POKEDEV_REQUEST_KIRO_AGENT` trong một phiên 
 
 Backend truyền các biến môi trường `POKEDEV_REQUEST_GITHUB_REPOSITORY`, `GITHUB_APP_ID`, `GITHUB_APP_CLIENT_ID` và `GITHUB_APP_PRIVATE_KEY_PATH` cho tiến trình Kiro. Profile của agent dùng đường dẫn PEM và các ID này để tự lấy installation token cho repo đã cấu hình. Giữ PEM ngoài các file Git theo dõi, workspace clone và hồ sơ chat.
 
+Khi triển khai, agent commit và push nhánh candidate lên GitHub, tạo hoặc cập nhật đúng PR, rồi đọc lại SHA từ GitHub để chuyển review. Khi test trực tiếp không có Lark, dùng sự kiện `approval` hoặc `rejection` với đúng người tạo và `gate_id` của lượt test nếu workflow đang chờ duyệt. Giữ thao tác ghi GitHub của lượt test trên các nhánh demo.
+
 ## API cho connector Lark
 
 Các endpoint dưới đây dùng prefix `/api/v1/pokedev/requests`. Connector gửi bearer token ở header `Authorization` cho API trạng thái, sự kiện và outbox.
@@ -56,7 +58,9 @@ Connector đọc outbox, gửi `message`, câu hỏi hoặc thông tin PR của 
 
 Sau mỗi lần triển khai task, reviewer kiểm tra đúng SHA của PR trong workspace riêng. Nếu chưa đạt, backend chuyển nhận xét về agent triển khai để sửa trên cùng PR, tối đa ba vòng triển khai và review cho mỗi task. Nếu lượt thứ ba vẫn chưa đạt, backend lưu trạng thái `blocked` và ghi kết quả vào outbox. Chỉ khi mọi task đạt, luồng mới chuyển sang đánh giá merge ở bước 7.
 
-Spec, kế hoạch tổng, kế hoạch từng task và đánh giá trước merge dùng cùng template HTML. Đầu vào tài liệu là text với heading Markdown, đoạn văn và danh sách. Backend escape toàn bộ nội dung động và lưu file HTML dưới thư mục `docs/` trong thư mục dữ liệu của luồng.
+Spec, kế hoạch tổng, phân rã task, kế hoạch từng task và đánh giá trước merge dùng cùng template HTML. Đầu vào tài liệu là text với heading Markdown, đoạn văn và danh sách. Backend escape toàn bộ nội dung động và lưu file HTML dưới thư mục `docs/` trong thư mục dữ liệu của luồng.
+
+Bước 3 gửi kế hoạch tổng và sơ đồ trình tự. Bước 4 gửi tài liệu phân rã với sơ đồ phụ thuộc và danh sách task theo thứ tự triển khai. Bước 5 gửi một tài liệu cho từng task, có sơ đồ từ khâu chuẩn bị đến kiểm tra. Mỗi tài liệu có link riêng trong outbox.
 
 Khi tài liệu cần minh họa quy trình, nhánh quyết định hoặc thứ tự phụ thuộc, agent có thể thêm khối Markdown `flow`. Mỗi dòng là một đường đi, các bước nối bằng `->`. Backend dựng sơ đồ bằng CSS và JavaScript đóng gói cùng file HTML. Chọn một bước sẽ làm nổi bật các nhánh có bước đó. Nhãn do agent trả về được escape và chính sách bảo mật chỉ cho chạy script do backend tạo.
 

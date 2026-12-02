@@ -6,7 +6,7 @@ Return one valid JSON object with exactly the requested fields. Use JSON boolean
 
 ### Diagrams in HTML documents
 
-Use a flow diagram in a `spec`, `plan`, or review `reason` when it helps explain a process, branching decision, or dependency. Keep the surrounding prose for constraints and acceptance criteria. Use a fenced `flow` block inside the document string. Write one route per line, put `->` between steps, and repeat exactly the same label wherever routes share a step. Keep labels short. Use at most 12 routes and at most 8 steps per route.
+A flow diagram is required in the implementation plan, task breakdown, and each task plan. Use it in a `spec` or review `reason` when it clarifies a process or decision. Draw how the work moves, with specific actions and outcomes as labels. Keep surrounding prose for constraints and acceptance criteria. Use a fenced `flow` block inside the document string. Write one route per line, put `->` between steps, and repeat exactly the same label wherever routes share a step. Use short labels, at most 100 characters, 12 routes per block, and 8 steps per route.
 
 ```flow
 Receive request -> Review -> Approved -> Continue
@@ -14,3 +14,5 @@ Review -> Changes requested -> Revise -> Review
 ```
 
 Return the block as Markdown inside the JSON string with escaped newlines. The backend generates the self-contained HTML, CSS, and JavaScript from these labels.
+
+If a handoff is hard to understand, show a concrete input, the intermediate result, and the final output. For a two-stage process, show what stage 1 passes to stage 2, then add a separate path for a rejection or retry when it affects the outcome. Use named headings for confirmed decisions, pending decisions, or blockers when they help the reader scan the plan.

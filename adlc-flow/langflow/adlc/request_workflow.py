@@ -12,11 +12,12 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from langflow.adlc.request_workflow_html import render_document
+from langflow.adlc.request_workflow_html import has_flow_diagram, render_document
 from langflow.adlc.request_workflow_prompts import workflow_prompt
 
 SHA = re.compile(r"[0-9a-f]{40}")
 MAX_TASK_REVIEW_ROUNDS = 3
+_VISUAL_FIELDS = {"plan": "plan", "split_tasks": "breakdown", "task_plan": "plan"}
 
 
 class RequestInput(BaseModel):
@@ -63,6 +64,10 @@ class Spec(AgentReply):
 
 class Plan(AgentReply):
     plan: str = Field(min_length=1)
+
+
+class TaskBreakdown(AgentReply):
+    breakdown: str = Field(min_length=1)
     tasks: list[str] = Field(min_length=1, max_length=20)
 
 
@@ -217,11 +222,19 @@ class RequestWorkflow:
         workspace = self.root / ("review-workspaces" if is_task_review else "workspaces") / state["id"]
         workspace.mkdir(parents=True, exist_ok=True)
         data = {"request": state["request"], **context}
-        prompt = workflow_prompt(stage, json.dumps(data, ensure_ascii=False))
-        reply = (await self.turn(prompt, workspace)).strip()
-        if reply.startswith("```json\n") and reply.endswith("```"):
-            reply = reply[8:-3].strip()
-        return model.model_validate_json(reply)
+        payload = json.dumps(data, ensure_ascii=False)
+        prompt = workflow_prompt(stage, payload)
+        field = _VISUAL_FIELDS.get(stage)
+        for _attempt in range(2):
+            reply = (await self.turn(prompt, workspace)).strip()
+            if reply.startswith("```json\n") and reply.endswith("```"):
+                reply = reply[8:-3].strip()
+            result = model.model_validate_json(reply)
+            if field is None or has_flow_diagram(getattr(result, field)):
+                return result
+            correction = f"Include a renderable flow diagram in the {field} field using the fenced flow format."
+            prompt = workflow_prompt(stage, f"{correction}\n\n{payload}")
+        raise WorkflowError("PLANNING_DIAGRAM_MISSING")
 
     async def implement_task(self, chat, state, task, plan, label):
         previous_candidate = state.get("candidate")
@@ -302,20 +315,27 @@ class RequestWorkflow:
             self.report(chat, state, "Đã chốt spec. Đang lập kế hoạch.", document=doc)
         if state["stage"] == "plan":
             plan = await self.ask(state, "plan", Plan, spec=state["spec"])
-            state.update(stage="task_plan", plan=plan.plan, tasks=plan.tasks, task_plans=[])
-            body = plan.plan + "\n\n## Danh sách task\n" + "\n".join(f"- {task}" for task in plan.tasks)
-            doc = self.document(state, "Kế hoạch triển khai", body)
+            state.update(stage="split_tasks", plan=plan.plan)
+            doc = self.document(state, "Kế hoạch triển khai", plan.plan)
             self.report(chat, state, "Đã có kế hoạch tổng.", document=doc)
-            for number, task in enumerate(plan.tasks, 1):
-                detail = await self.ask(state, "task_plan", TaskPlan, task=task, spec=state["spec"], plan=plan.plan)
+            breakdown = await self.ask(state, "split_tasks", TaskBreakdown, spec=state["spec"], plan=plan.plan)
+            state.update(stage="task_plan", tasks=breakdown.tasks, task_plans=[])
+            tasks = "\n".join(f"- {number}. {task}" for number, task in enumerate(breakdown.tasks, 1))
+            doc = self.document(state, "Phân rã task", f"{breakdown.breakdown}\n\n## Danh sách task\n\n{tasks}")
+            self.report(chat, state, f"Đã phân rã kế hoạch thành {len(breakdown.tasks)} task.", document=doc)
+            for number, task in enumerate(breakdown.tasks, 1):
+                detail = await self.ask(
+                    state, "task_plan", TaskPlan, task=task, task_number=number,
+                    tasks=breakdown.tasks, spec=state["spec"], plan=plan.plan,
+                )
                 state["task_plans"].append(detail.model_dump())
                 doc = self.document(
                     state, f"Kế hoạch task {number}",
                     f"## {task}\n\n{detail.plan}\n\n## Đánh giá duyệt\n\n{detail.reason}",
                 )
-                self.report(chat, state, f"Đã lập kế hoạch task {number}/{len(plan.tasks)}.", document=doc)
-            for number, (task, detail) in enumerate(zip(plan.tasks, state["task_plans"], strict=True), 1):
-                if not await self.implement_task(chat, state, task, detail["plan"], f"{number}/{len(plan.tasks)}"):
+                self.report(chat, state, f"Đã lập kế hoạch task {number}/{len(breakdown.tasks)}.", document=doc)
+            for number, (task, detail) in enumerate(zip(breakdown.tasks, state["task_plans"], strict=True), 1):
+                if not await self.implement_task(chat, state, task, detail["plan"], f"{number}/{len(breakdown.tasks)}"):
                     return
             state["stage"] = "review"
             self.report(chat, state, "Đang đánh giá PR trước khi merge.")

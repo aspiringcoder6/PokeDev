@@ -8,7 +8,8 @@ The shared rules describe fenced `flow` blocks for process paths, decisions, and
 | --- | --- |
 | 1 | [Find sources](sources.md) |
 | 2, 2.5 | [Write the spec and ask for clarification](spec.md) |
-| 3, 4 | [Plan the implementation and split tasks](plan.md) |
+| 3 | [Plan the implementation](plan.md) |
+| 4 | [Split tasks and map dependencies](split_tasks.md) |
 | 5, 5.5 | [Plan the task and assess approval](task_plan.md) |
 | 6 | [Implement the task](implement.md) |
 | 6.5 | [Review the task](task_review.md) |

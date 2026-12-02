@@ -33,11 +33,22 @@ _FLOW_CAPTION = {
 }
 
 
-def _render_flow(body: str, language: str) -> tuple[str, bool]:
+def _flow_paths(body: str) -> list[list[str]]:
     paths = [[label.strip() for label in line.split("->")] for line in body.splitlines() if line.strip()]
     if not 1 <= len(paths) <= 12 or any(
         not 2 <= len(path) <= 8 or any(not 1 <= len(label) <= 100 for label in path) for path in paths
     ):
+        return []
+    return paths
+
+
+def has_flow_diagram(body: str) -> bool:
+    return any(_flow_paths(match[1]) for match in _FLOW_FENCE.finditer(body.replace("\r\n", "\n")))
+
+
+def _render_flow(body: str, language: str) -> tuple[str, bool]:
+    paths = _flow_paths(body)
+    if not paths:
         return f"<pre>{escape(body.strip())}</pre>", False
     rows = []
     for path in paths:
